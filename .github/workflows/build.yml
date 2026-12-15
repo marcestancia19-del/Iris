@@ -24,22 +24,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Show where ItemsAdder API is declared
-        run: grep -rn "itemsadder" --include=*.gradle --include=*.kts --include=*.toml --include=*.properties . || true
+      - name: Patch ItemsAdder API (moved to Maven Central)
+        run: |
+          # Point to the new coordinates and latest stable version
+          sed -i 's/^itemsadder = "4\.0\.10".*/itemsadder = "4.0.17"/' gradle/libs.versions.toml
+          sed -i 's/module = "dev\.lone:api-itemsadder"/module = "beer.devs:itemsadder-api"/' gradle/libs.versions.toml
+          # Remove the dead repository so it can't break dependency resolution
+          sed -i '/maven\.devs\.beer/d' build.gradle.kts
 
-      - name: Build (retry, then fallback ItemsAdder version)
+          echo "--- verify ---"
+          grep -n "itemsadder" gradle/libs.versions.toml core/build.gradle.kts
+          grep -n "devs.beer" build.gradle.kts || echo "devs.beer repo removed"
+          grep -q 'beer.devs:itemsadder-api' gradle/libs.versions.toml
+          grep -q 'itemsadder = "4.0.17"' gradle/libs.versions.toml
+
+      - name: Build shaded Iris jar
         run: |
           chmod +x ./gradlew
+          ./gradlew iris --stacktrace
 
-          for i in 1 2 3; do
-            echo "=== Attempt $i: ./gradlew iris ==="
-            if ./gradlew iris --refresh-dependencies --stacktrace; then
-              exit 0
-            fi
-            sleep 20
-          done
+      - name: List built jars
+        if: always()
+        run: find . -name "*.jar" -path "*build*" -not -path "*/.gradle/*" | sort
 
-          echo "=== Fallback: swapping ItemsAdder API version ==="
-          grep -rl "4.0.10" --include=*.gradle --include=*.kts --include=*.toml --include=*.properties . \
-            | xargs -r sed -i 's/api-itemsadder:4\.0\.10/api-itemsadder:4.0.2-beta-release-11/g'
-          grep -rn
+      - name: Upload shaded Iris jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: Iris-3.9.2-1.20.1-1.21.11
+          path: build/Iris-*.jar
+          if-no-files-found: error
