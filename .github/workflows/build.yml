@@ -5,10 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          git remote add upstream https://github.com
-          git fetch upstream --tags
-          git checkout 3.9.2-1.20.1-1.21.11
+        with:
+          repository: VolmitSoftware/Iris
+          ref: 3.9.2-1.20.1-1.21.11
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
