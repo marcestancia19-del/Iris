@@ -1,19 +1,45 @@
-name: Build Iris 1.21.11
-on: workflow_dispatch
+name: Build Iris
+
+on:
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout upstream Iris at the release tag
+        uses: actions/checkout@v4
         with:
           repository: VolmitSoftware/Iris
           ref: 3.9.2-1.20.1-1.21.11
-      - uses: actions/setup-java@v4
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
-      - run: chmod +x gradlew && ./gradlew build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Iris-Plugin
-          path: '**/build/libs/*.jar'
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Show where ItemsAdder API is declared
+        run: grep -rn "itemsadder" --include=*.gradle --include=*.kts --include=*.toml --include=*.properties . || true
+
+      - name: Build (retry, then fallback ItemsAdder version)
+        run: |
+          chmod +x ./gradlew
+
+          for i in 1 2 3; do
+            echo "=== Attempt $i: ./gradlew iris ==="
+            if ./gradlew iris --refresh-dependencies --stacktrace; then
+              exit 0
+            fi
+            sleep 20
+          done
+
+          echo "=== Fallback: swapping ItemsAdder API version ==="
+          grep -rl "4.0.10" --include=*.gradle --include=*.kts --include=*.toml --include=*.properties . \
+            | xargs -r sed -i 's/api-itemsadder:4\.0\.10/api-itemsadder:4.0.2-beta-release-11/g'
+          grep -rn
